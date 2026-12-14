@@ -1,6 +1,6 @@
 # DSH 桌面输入（DSH Desktop Input）
 
-一个为 DeepSeek Harness 提供真实 Windows 键盘、鼠标输入和桌面截图能力的插件包，向 AI 暴露三个工具：
+一个为 DeepSeek Harness 提供真实 Windows 键盘、鼠标输入和桌面截图能力的插件包，定位为 DSH 官方 Computer Use（自动电脑操作）的后备方案：官方优先，只有官方不可用、无法处理目标窗口或卡住时才使用本插件。它向 AI 暴露三个工具：
 
 - `desktop_input` —— 通过 Win32 `SendInput` API 按顺序发送键盘/鼠标操作。
 - `desktop_state` —— 读取光标位置、虚拟桌面范围、系统 DPI 以及前台窗口信息（标题、进程、窗口/客户区矩形），不改变任何状态。
@@ -31,7 +31,7 @@ npm pack
 然后在 DSH 会话中把压缩包安装到当前 profile（文件名中的版本号就是构建出的版本）：
 
 ```text
-plugin_manager install_bundle target: "C:/path/to/dsh-desktop-input/local-dsh-desktop-input-1.3.0.tgz"
+plugin_manager install_bundle target: "C:/path/to/dsh-desktop-input/local-dsh-desktop-input-1.4.0.tgz"
 ```
 
 安装压缩包后，profile 会保存一份自己的包副本，而不是通过链接引用工作目录。如果安装结果要求重启，请重启 DSH，然后确认工具已注册并启用：
@@ -41,13 +41,21 @@ plugin_manager list_bundles
 cordis_inspect_query platform: "host" provider: "Tool" method: "listTools"
 ```
 
-## AI 优先使用
+## 与官方 Computer Use 的配合（后备定位）
 
-插件注册了一个名为 `desktop-input:preference` 的系统提示段，并将工具描述标记为优先。当用户要求模拟或执行 Windows 鼠标、键盘或桌面操作，或者需要在操作前查看桌面时，AI 会被要求先使用 `desktop_state`、`desktop_input` 和 `desktop_screenshot`；只要这些工具能完成，就不要通过其他工具合成系统级鼠标或键盘事件。需要截图时使用内置的 `desktop_screenshot`，不要使用临时 PowerShell/WinForms 截图脚本，后者在缩放显示器上可能只截到左上角一块。非输入任务、浏览器 DOM 操作或用户明确指定其他方式时，仍可使用其他工具。
+本插件定位为 DSH 官方 Computer Use（自动电脑操作）的后备输入方案。插件注册了名为 `desktop-input:preference` 的系统提示段，要求 AI：
 
-该偏好还会提醒 AI 遵守 DSH 的权限设置，不能为了绕过逐次确认而改用其他工具合成输入或截取屏幕。
+1. **先使用官方 Computer Use**（当前会话提供时，例如 `cua_run_code` 和 `cua` 对象）来观察、操作 Windows 桌面。
+2. 只有在以下情况才回退到 `desktop_state`、`desktop_screenshot` 和 `desktop_input`：
+   - 当前会话没有提供或启用官方 Computer Use；
+   - 已经尝试官方方式，但明确卡住、无法读取或控制目标应用或窗口，或者缺少所需的系统级输入能力；
+   - 用户明确要求使用本插件。
+3. 官方第一次调用失败时不要立刻回退：先检查返回结果，用官方 Computer Use 重新观察，并尝试合理的官方替代做法。官方恢复可用后，应切回官方方式。
+4. 如果官方 Computer Use 因为应用未授权、用户拒绝或撤销授权，或者仍在等待授权而不可用，**不能用本插件绕过它**；应停下并向用户说明，除非用户在知情后明确要求使用本插件。
 
-该偏好会在加载此插件的每个会话中生效，无需在会话中额外提示。
+回退后，先用 `desktop_state` 查看光标、屏幕范围、DPI 和前台窗口；需要看屏幕时调用 `desktop_screenshot`（DPI 感知的完整虚拟桌面，不要使用在缩放显示器上可能只截到左上角一块的临时 PowerShell/WinForms 截图脚本）；最后用 `desktop_input` 执行按键、鼠标和文本操作。
+
+该提示同时要求 AI 遵守 DSH 的权限设置，不能为了绕过逐次确认而改用其他工具合成输入或截取屏幕。它会在加载此插件的每个会话中生效，无需额外提示。
 
 ## 权限与逐次确认
 
@@ -86,7 +94,7 @@ cordis_inspect_query platform: "host" provider: "Tool" method: "listTools"
 
 坐标为 Windows 虚拟桌面上的物理像素，`(0, 0)` 位于主屏幕左上角。`desktop_state` 返回 `screen.x/y/width/height`，前台窗口的 `window` 和 `client` 矩形使用相同坐标系。辅助程序在注入输入前会启用 per-monitor DPI awareness（按显示器 DPI 感知），因此在混合 DPI 的显示器上，缩放不会导致坐标偏移。`desktop_state` 和 `desktop_screenshot` 都返回 `dpi.system`（系统 DPI，未缩放为 96）与 `dpi.scale`（`system / 96`）；例如 125% 缩放时是 `system: 120, scale: 1.25`。
 
-### 截图与坐标（1.3.0）
+### 截图与坐标
 
 `desktop_screenshot` 截取完整虚拟桌面（不是单个窗口），保存到系统临时目录，并返回：
 

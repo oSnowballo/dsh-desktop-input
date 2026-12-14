@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Desktop input",
-    "description": "Sends user-level Windows keyboard and mouse input to the active desktop, including Unicode text, shortcuts, held keys, clicks, drags, and scrolling. Captures the complete Windows virtual desktop at physical resolution with DPI-aware screenshots and reports screen bounds and DPI. The agent prefers this plugin for simulated mouse, keyboard, desktop input, or screenshots. It follows the DSH permission setting: outside Full access, every call requests approval through DSH."
+    "description": "Windows keyboard, mouse, and screenshot fallback for DSH's built-in Computer Use: use it only when official Computer Use is unavailable, cannot access or control the target app or window, or is stuck. Sends user-level input including Unicode text, shortcuts, held keys, clicks, drags, and scrolling, and captures the complete Windows virtual desktop at physical resolution with DPI-aware screenshots. It follows the DSH permission setting: outside Full access, every call requests approval through DSH."
   }
 }
