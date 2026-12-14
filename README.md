@@ -1,25 +1,25 @@
-# DSH Desktop Input
+# DSH 桌面输入（DSH Desktop Input）
 
-A DeepSeek Harness bundle that exposes real Windows keyboard and mouse input to the agent as two tools:
+一个为 DeepSeek Harness 提供真实 Windows 键盘和鼠标输入能力的插件包，向 AI 暴露两个工具：
 
-- `desktop_input` — send ordered keyboard/mouse actions through the Win32 `SendInput` API.
-- `desktop_state` — read the cursor position, virtual-desktop bounds, and the foreground window (title, process, window/client rectangles) without changing anything.
+- `desktop_input` —— 通过 Win32 `SendInput` API 按顺序发送键盘/鼠标操作。
+- `desktop_state` —— 读取光标位置、虚拟桌面范围以及前台窗口信息（标题、进程、窗口/客户区矩形），不改变任何状态。
 
-## Requirements
+## 运行要求
 
-- Windows 10 or newer.
-- Windows PowerShell 5.1 (`powershell.exe`), included with Windows.
-- DeepSeek Harness Desktop (or any DSH installation that supports Host bundles).
+- Windows 10 或更高版本。
+- Windows PowerShell 5.1（`powershell.exe`，Windows 自带）。
+- DeepSeek Harness Desktop（或任何支持 Host bundle 的 DSH 安装）。
 
-No third-party packages or network access are needed.
+不需要第三方依赖，也不需要联网。
 
-## Development and originality
+## 开发与原创声明
 
-The source code, documentation, and icon in this repository were written entirely by AI (DeepSeek) from scratch for the project owner. 本项目全部源代码、文档和图标均由 AI（DeepSeek）从零编写，未复制任何第三方代码。 No third-party source code was copied. The design of the `type` action was informed by the documented behavior of AutoHotkey's `Send` and `SendText` commands, but AutoHotkey code, assets, and binaries are not included; the implementation calls the documented Windows Win32 APIs directly.
+本项目全部源代码、文档和图标均由 AI（DeepSeek）从零编写，未复制任何第三方代码。`type` 动作的设计参考了 AutoHotkey `Send` / `SendText` 的公开文档行为，但本项目不包含 AutoHotkey 的代码、资源或二进制文件；实际实现直接调用 Windows Win32 API。
 
-## Installation
+## 安装
 
-Clone the repository and build a self-contained tarball:
+克隆仓库并构建自包含的压缩包：
 
 ```powershell
 git clone https://github.com/oSnowballo/dsh-desktop-input.git
@@ -27,34 +27,34 @@ cd dsh-desktop-input
 npm pack
 ```
 
-Then install the tarball into the current DSH profile from a DSH session (the version in the filename is the one built):
+然后在 DSH 会话中把压缩包安装到当前 profile（文件名中的版本号就是构建出的版本）：
 
 ```text
 plugin_manager install_bundle target: "C:/path/to/dsh-desktop-input/local-dsh-desktop-input-1.1.0.tgz"
 ```
 
-Installing the tarball makes the profile own the packaged copy instead of linking the workspace directory. Restart DSH if the install result asks for it, then verify that the tools are registered and enabled:
+安装压缩包后，profile 会保存一份自己的包副本，而不是通过链接引用工作目录。如果安装结果要求重启，请重启 DSH，然后确认工具已注册并启用：
 
 ```text
 plugin_manager list_bundles
 cordis_inspect_query platform: "host" provider: "Tool" method: "listTools"
 ```
 
-## AI preference
+## AI 优先使用
 
-The bundle registers a system-prompt section named `desktop-input:preference` and marks the tool descriptions as preferred. When the user asks to simulate or perform Windows mouse, keyboard, or desktop input, the agent is told to use `desktop_state` and `desktop_input` first, and not to synthesize OS-level mouse or keyboard events through another tool when these tools can do it. Other tools stay available for non-input work, browser DOM operations, and explicit user requests.
+插件注册了一个名为 `desktop-input:preference` 的系统提示段，并将工具描述标记为优先。当用户要求模拟或执行 Windows 鼠标、键盘或桌面操作时，AI 会被要求先使用 `desktop_state` 和 `desktop_input`；只要这两个工具能完成，就不要通过其他工具合成系统级鼠标或键盘事件。非输入任务、浏览器 DOM 操作或用户明确指定其他方式时，仍可使用其他工具。
 
-This preference is active in every session that loads the bundle; no per-session prompt is needed.
+该偏好会在加载此插件的每个会话中生效，无需在会话中额外提示。
 
-## Usage
+## 使用
 
-Typical flow:
+典型流程：
 
-1. Call `desktop_state` to see the active window and its client rectangle.
-2. Click inside the target window to focus it, or use a keyboard shortcut.
-3. Use `desktop_input` actions in order.
+1. 先调用 `desktop_state` 查看当前活动窗口及其客户区矩形。
+2. 点击目标窗口内部使其获得焦点，或使用快捷键。
+3. 按顺序通过 `desktop_input` 执行动作。
 
-Example steps:
+示例步骤：
 
 ```json
 [
@@ -65,46 +65,46 @@ Example steps:
 ]
 ```
 
-### Coordinates
+### 坐标
 
-Coordinates are physical pixels on the Windows virtual desktop, with `(0, 0)` at the top-left of the primary screen. `desktop_state` reports `screen.x/y/width/height`, and the foreground window's `window` and `client` rectangles use the same coordinate space. The helper sets per-monitor DPI awareness before injecting input, so scaling should not shift coordinates on mixed-DPI displays.
+坐标为 Windows 虚拟桌面上的物理像素，`(0, 0)` 位于主屏幕左上角。`desktop_state` 返回 `screen.x/y/width/height`，前台窗口的 `window` 和 `client` 矩形使用相同坐标系。辅助程序在注入输入前会启用 per-monitor DPI awareness（按显示器 DPI 感知），因此在混合 DPI 的显示器上，缩放不会导致坐标偏移。
 
-### Key syntax
+### 按键语法
 
-| Input | Meaning |
+| 输入 | 含义 |
 | --- | --- |
-| `a`, `5`, `f5` | A single key |
-| `ctrl+shift+s` | A chord; keys are pressed in order and released in reverse |
-| `alt+tab`, `win+r`, `ctrl+alt+delete` | Common shortcuts |
-| `enter`, `tab`, `esc`, `space`, `backspace`, `delete`, `up`, `down` | Navigation keys |
-| `plus` | The `+` key (use `ctrl+plus` for zoom-in) |
-| `shift+a` | Uppercase A via physical keys |
-| `num0`–`num9`, `add`, `subtract`, `multiply`, `divide`, `decimal` | Numpad keys |
+| `a`, `5`, `f5` | 单个按键 |
+| `ctrl+shift+s` | 组合键；按键按顺序按下，再按相反顺序释放 |
+| `alt+tab`, `win+r`, `ctrl+alt+delete` | 常用快捷键 |
+| `enter`, `tab`, `esc`, `space`, `backspace`, `delete`, `up`, `down` | 导航键 |
+| `plus` | `+` 键（放大用 `ctrl+plus`） |
+| `shift+a` | 通过物理按键输入大写 A |
+| `num0`–`num9`, `add`, `subtract`, `multiply`, `divide`, `decimal` | 小键盘按键 |
 
-A literal `+` between key names separates a chord. To type a plus character as text, use `type` with `"+"`, or use `plus` inside a chord.
+键名之间的字面 `+` 表示组合键。若要输入加号字符，请使用 `type` 并传入 `"+"`，或在组合键中使用 `plus`。
 
-`type` is modeled on AutoHotkey: its default `mode: "text"` mirrors `SendText` / Text mode and sends literal text as Unicode characters through `SendInput`, so the active IME never steals spaces, letters, or Chinese punctuation. `mode: "keys"` mirrors AutoHotkey's default `Send` and presses layout-aware physical keys for printable ASCII (with Unicode fallback for other characters); use it only for apps that reject Unicode input, since the IME can intercept those keys. Keys and shortcuts still use real virtual-key events. If a Chinese IME globally swallows `ctrl+a` (a known Microsoft Pinyin/Sogou conflict), that shortcut behaves exactly as it does for physical typing; switch the IME to English or use `shift+home`/`shift+end` for selection.
+`type` 的设计参考 AutoHotkey：默认 `mode: "text"` 对应 `SendText` / 文本模式，通过 `SendInput` 以 Unicode 字符发送字面文本，因此当前输入法不会吞掉空格、字母或中文标点。`mode: "keys"` 对应 AutoHotkey 默认的 `Send`，对可打印 ASCII 字符按当前键盘布局发送物理按键（其他字符回退到 Unicode）；只建议在拒绝 Unicode 输入的应用中使用，因为输入法可能拦截这些按键。按键和快捷键仍然发送真实的虚拟键事件。如果中文输入法全局拦截 `ctrl+a`（已知的微软拼音/搜狗冲突），该快捷键的表现会和物理键盘一致；可以切换到英文输入法，或使用 `shift+home`/`shift+end` 选择文本。
 
-### Actions
+### 动作
 
-| Action | Fields | Notes |
+| 动作 | 字段 | 说明 |
 | --- | --- | --- |
-| `key` | `keys`, optional `repeat`, `holdMs`, `intervalMs` | Press a chord. `repeat` is 1–200. |
-| `type` | `text`, optional `intervalMs`, `mode` | Default `mode: "text"` is AutoHotkey `SendText`-style: every printable character goes through `SendInput` with `KEYEVENTF_UNICODE`, so the active IME or keyboard layout cannot rewrite it. Chinese, ASCII, spaces, and emoji all arrive exactly. `mode: "keys"` is AutoHotkey default `Send`-style: printable ASCII is pressed as physical layout keys (some games/apps need this, but an active IME may intercept it); non-ASCII falls back to Unicode. `\n`/`\r\n` presses Enter and `\t` presses Tab. Use `key` for physical shortcuts. |
-| `key_down` / `key_up` | `keys` | Hold or release keys across steps and calls. |
-| `move` | `x`/`y` or `dx`/`dy`, optional `durationMs` | Absolute or relative pointer movement. |
-| `click` | optional `x`/`y`, `button`, `count`, `holdMs`, `intervalMs` | Buttons: `left`, `right`, `middle`, `x1`, `x2`. `count` is 1–10. |
-| `drag` | optional start `x`/`y`, required `toX`/`toY`, `button`, `durationMs` | Smooth drag with the button held. |
-| `scroll` | `delta`, `horizontal`, optional `x`/`y` | Wheel notches (120 units); positive `delta` scrolls up, positive `horizontal` scrolls right. |
-| `mouse_down` / `mouse_up` | `button` | Hold or release a mouse button, e.g. around a `move`. |
-| `wait` | `ms` | Pause, 0–60000 ms. |
-| `release_all` | none | Release modifier keys and mouse buttons left held by error or cancellation. |
+| `key` | `keys`，可选 `repeat`、`holdMs`、`intervalMs` | 按下一个组合键。`repeat` 为 1–200。 |
+| `type` | `text`，可选 `intervalMs`、`mode` | 默认 `mode: "text"`，即 AutoHotkey `SendText` 风格：每个可打印字符都通过带 `KEYEVENTF_UNICODE` 的 `SendInput` 发送，因此输入法或键盘布局无法改写。中文、ASCII、空格和 emoji 都会原样到达。`mode: "keys"` 为 AutoHotkey 默认 `Send` 风格：可打印 ASCII 按当前布局发送物理按键（部分游戏/应用需要，但输入法可能拦截）；非 ASCII 回退到 Unicode。`\n`/`\r\n` 会按 Enter，`\t` 会按 Tab。快捷键请使用 `key`。 |
+| `key_down` / `key_up` | `keys` | 跨步骤、跨调用保持按下或释放按键。 |
+| `move` | `x`/`y` 或 `dx`/`dy`，可选 `durationMs` | 绝对或相对移动指针。 |
+| `click` | 可选 `x`/`y`、`button`、`count`、`holdMs`、`intervalMs` | 按钮：`left`、`right`、`middle`、`x1`、`x2`。`count` 为 1–10。 |
+| `drag` | 可选起点 `x`/`y`，必填 `toX`/`toY`，`button`、`durationMs` | 按住按钮平滑拖动。 |
+| `scroll` | `delta`、`horizontal`，可选 `x`/`y` | 滚轮格数（120 单位）；`delta` 为正向上滚动，`horizontal` 为正向右滚动。 |
+| `mouse_down` / `mouse_up` | `button` | 按住或释放鼠标按钮，例如在 `move` 前后使用。 |
+| `wait` | `ms` | 暂停，0–60000 毫秒。 |
+| `release_all` | 无 | 释放因错误或取消而仍处于按下状态的修饰键和鼠标按钮。 |
 
-A call is limited to 200 steps, 20000 characters of text per `type` step, and an estimated duration of 120 seconds. Split longer sequences into multiple calls.
+单次调用最多 200 步、每个 `type` 步骤最多 20000 个字符，预计总时长不超过 120 秒。更长的操作请拆成多次调用。
 
-### Holding modifiers
+### 保持修饰键
 
-`key_down`/`key_up` and `mouse_down`/`mouse_up` are stateful across steps and calls, which supports gestures such as Ctrl-click or Shift-click:
+`key_down`/`key_up` 和 `mouse_down`/`mouse_up` 的状态会跨步骤、跨调用保持，适用于 Ctrl+点击或 Shift+点击等手势：
 
 ```json
 [
@@ -114,11 +114,11 @@ A call is limited to 200 steps, 20000 characters of text per `type` step, and an
 ]
 ```
 
-`type` deliberately acts like AutoHotkey's text mode: it inserts literal characters rather than pressing layout keys, so it is the reliable choice on systems with a Chinese/Japanese/Korean IME. For a physical shortcut such as copy or select-all, use `key` with the modifier (for example `key "ctrl+c"`), or hold the modifier with `key_down` around the other key actions. `type` is for text, not for triggering shortcuts.
+`type` 的行为刻意设计成 AutoHotkey 的文本模式：它插入字面字符，而不是按布局键，因此在中文/日文/韩文输入法环境中是可靠的输入方式。若要执行复制、全选之类的物理快捷键，请使用带修饰键的 `key`（例如 `key "ctrl+c"`），或在其他按键动作前后用 `key_down` 保持修饰键。`type` 用于输入文本，不用于触发快捷键。
 
-## Output
+## 输出
 
-Both tools return a JSON string. Example:
+两个工具都返回一个 JSON 字符串。示例：
 
 ```json
 {
@@ -126,7 +126,7 @@ Both tools return a JSON string. Example:
   "actions": 3,
   "cursor": { "x": 620, "y": 410 },
   "foreground": {
-    "title": "Notepad",
+    "title": "记事本",
     "pid": 1234,
     "process": "notepad",
     "window": { "x": 100, "y": 80, "width": 900, "height": 600 },
@@ -135,41 +135,41 @@ Both tools return a JSON string. Example:
 }
 ```
 
-`desktop_state` returns `ok`, `cursor`, `screen`, and `foreground` (including `client`).
+`desktop_state` 返回 `ok`、`cursor`、`screen` 和 `foreground`（含 `client`）。
 
-## Limitations
+## 限制
 
-- Input only affects the interactive desktop. It may be rejected by elevated/UAC windows, the secure desktop, or applications that block injected input. If a call returns a Windows error, the tool reports it.
-- Keyboard names use US ANSI-style virtual-key codes; `type` is Unicode-based and independent of the keyboard layout and IME. Other layouts may need different key names for punctuation shortcuts.
-- `type` sends Unicode characters, so some games or applications that only accept raw physical scan-code input may ignore it; use `key`/`key_down`/`key_up` for those cases.
-- The tool runs Windows PowerShell for each call (startup cost is usually a few hundred milliseconds), plus the C# helper compilation. It is not intended for precise real-time timing.
-- `drag` past the screen edge may not be able to effect a drop on a window whose taskbar button is needed; move over the taskbar button first.
-- There is no built-in screenshot or image-recognition support. Pair with another tool for visual grounding.
-- Cancelling a call kills the PowerShell helper. If keys or mouse buttons were already held, call `release_all`, `key_up`, or `mouse_up`.
-- The helper only supports Windows. On other platforms both tools return an error.
+- 输入只会作用于交互式桌面。管理员权限/UAC 窗口、安全桌面或阻止注入输入的应用可能会拒绝输入。如果调用返回 Windows 错误，工具会报告该错误。
+- 键名使用 US ANSI 风格的虚拟键码；`type` 基于 Unicode，不受键盘布局和输入法影响。其他键盘布局可能需要不同的键名来触发标点快捷键。
+- `type` 发送的是 Unicode 字符，因此只接受原始物理扫描码输入的部分游戏或应用可能忽略它；这类场景请使用 `key`/`key_down`/`key_up`。
+- 工具每次调用都会启动 Windows PowerShell（启动开销通常为几百毫秒），并编译 C# 辅助代码。它不适合需要精确实时时序的场景。
+- `drag` 拖过屏幕边缘时，如果目标窗口需要通过任务栏按钮激活，可能无法完成放置；请先移动到任务栏按钮上。
+- 没有内置截图或图像识别能力，请与其他视觉定位工具配合使用。
+- 取消调用会终止 PowerShell 辅助进程。如果按键或鼠标按钮已经被按下，请调用 `release_all`、`key_up` 或 `mouse_up`。
+- 辅助程序仅支持 Windows。在其他平台上两个工具都会返回错误。
 
-## Files
+## 文件
 
-| File | Purpose |
+| 文件 | 用途 |
 | --- | --- |
-| `index.js` | Tool definitions, validation, and PowerShell bridge |
-| `lib/desktop.ps1` | SendInput helper and C# P/Invoke code |
-| `cordis.patch.yml` | Host bundle row |
-| `package.json` | Bundle metadata and exports |
-| `locale/en.json`, `locale/zh.json` | Tool/bundle labels |
-| `icon.svg` | Original bundle icon |
+| `index.js` | 工具定义、参数校验和 PowerShell 桥接 |
+| `lib/desktop.ps1` | SendInput 辅助程序与 C# P/Invoke 代码 |
+| `cordis.patch.yml` | Host bundle 配置项 |
+| `package.json` | bundle 元数据与导出配置 |
+| `locale/en.json`、`locale/zh.json` | 工具和 bundle 的显示文本 |
+| `icon.svg` | 原创 bundle 图标 |
 
-## Development check
+## 开发检查
 
-From this directory:
+在本目录下：
 
 ```powershell
 $request = '{"mode":"state"}'
 $request | powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .\lib\desktop.ps1 state
 ```
 
-To test input in isolation, open Notepad and call `desktop_state` to find its client area, then click and type with `desktop_input`. Prefer safe, reversible actions during verification.
+如需单独测试输入，打开记事本，调用 `desktop_state` 找到其客户区，然后用 `desktop_input` 点击并输入。验证时建议使用安全、可撤销的操作。
 
-## License
+## 许可证
 
-This project is licensed under the MIT License. See [LICENSE](LICENSE).
+本项目采用 MIT 许可证，详见 [LICENSE](LICENSE)。
