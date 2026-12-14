@@ -30,7 +30,7 @@ npm pack
 然后在 DSH 会话中把压缩包安装到当前 profile（文件名中的版本号就是构建出的版本）：
 
 ```text
-plugin_manager install_bundle target: "C:/path/to/dsh-desktop-input/local-dsh-desktop-input-1.1.0.tgz"
+plugin_manager install_bundle target: "C:/path/to/dsh-desktop-input/local-dsh-desktop-input-1.2.0.tgz"
 ```
 
 安装压缩包后，profile 会保存一份自己的包副本，而不是通过链接引用工作目录。如果安装结果要求重启，请重启 DSH，然后确认工具已注册并启用：
@@ -44,7 +44,22 @@ cordis_inspect_query platform: "host" provider: "Tool" method: "listTools"
 
 插件注册了一个名为 `desktop-input:preference` 的系统提示段，并将工具描述标记为优先。当用户要求模拟或执行 Windows 鼠标、键盘或桌面操作时，AI 会被要求先使用 `desktop_state` 和 `desktop_input`；只要这两个工具能完成，就不要通过其他工具合成系统级鼠标或键盘事件。非输入任务、浏览器 DOM 操作或用户明确指定其他方式时，仍可使用其他工具。
 
+该偏好还会提醒 AI 遵守 DSH 的权限设置，不能为了绕过逐次确认而改用其他工具合成输入。
+
 该偏好会在加载此插件的每个会话中生效，无需在会话中额外提示。
+
+## 权限与逐次确认
+
+本插件不维护自己的权限开关，而是直接跟随 DSH 左下角的当前权限设置。每次调用工具前，插件会读取当前会话的有效权限预设：
+
+| DSH 当前权限 | 本插件的行为 |
+| --- | --- |
+| 完全权限（Full access） | 不额外询问，直接执行。DSH 自身的其他安全限制仍然有效。 |
+| 仅可查看、工作区内修改、自动审查或自定义等非完全权限 | 每次调用 `desktop_input` 或 `desktop_state` 前，都通过 DSH 的审批机制请求确认；即使连续调用、动作内容相同，也要逐次确认。 |
+
+确认由 DSH 的审批流程处理，不是弹窗之外的旁路：拒绝、取消或无法审批时，本次调用不会执行；每次允许只对当前这一次调用有效。如果 DSH 启用了自动审查，是否还需要你手动确认由该流程决定。如果当前权限状态无法确定（例如自定义预设无法匹配或没有会话上下文），插件会按“非完全权限”处理，请求确认。
+
+这意味着只要左下角不是“完全权限”，AI 每执行一次桌面控制都需要先经过 DSH 的审批。要停止逐次确认，请把 DSH 权限切换为“完全权限”；要恢复确认，切回其他权限即可。本插件不会修改、提升或绕过 DSH 的权限设置。
 
 ## 使用
 

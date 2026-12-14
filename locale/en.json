@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Desktop input",
-    "description": "Sends user-level Windows keyboard and mouse input to the active desktop, including Unicode text, shortcuts, held keys, clicks, drags, and scrolling. The agent prefers this plugin for simulated mouse, keyboard, or desktop input."
+    "description": "Sends user-level Windows keyboard and mouse input to the active desktop, including Unicode text, shortcuts, held keys, clicks, drags, and scrolling. The agent prefers this plugin for simulated mouse, keyboard, or desktop input. It follows the DSH permission setting: outside Full access, every call requests approval through DSH."
   }
 }

@@ -1,7 +1,7 @@
 {
   "name": "@local/dsh-desktop-input",
-  "version": "1.1.0",
-  "description": "面向 DeepSeek Harness 的 Windows 键盘和鼠标输入工具；AI 在需要模拟鼠标、键盘或桌面输入时会优先使用本插件。",
+  "version": "1.2.0",
+  "description": "面向 DeepSeek Harness 的 Windows 键盘和鼠标输入工具；AI 在需要模拟鼠标、键盘或桌面输入时会优先使用本插件。插件跟随 DSH 权限设置，在非完全权限下每次调用都会请求确认。",
   "license": "CC0-1.0",
   "repository": {
     "type": "git",

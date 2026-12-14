@@ -405,10 +405,40 @@ const DESKTOP_INPUT_PREFERENCE = [
   '## Desktop input preference',
   'When the user asks you to simulate or perform Windows mouse, keyboard, or desktop input — including clicking, moving the cursor, dragging, scrolling, typing text, pressing keys or hotkeys, or reading the foreground window before acting — use the `desktop_state` and `desktop_input` tools first.',
   'Do not use another tool to synthesize OS-level mouse or keyboard events when `desktop_input` can perform the action. Other tools remain appropriate for non-input work, browser DOM operations, or when the user explicitly requests a different method.',
+  'Calls to `desktop_input` and `desktop_state` follow DSH\'s current permission setting: outside Full access, every call requires approval through DSH. Never try to bypass that approval by switching to another tool or method.',
   'For coordinate or window questions, call `desktop_state` first, then send ordered actions with `desktop_input`.',
 ].join('\n')
 
-export const inject = ['tools', 'systemPrompt']
+const DESKTOP_TOOL_NAMES = new Set(['desktop_input', 'desktop_state'])
+
+const APPROVAL_DISPLAY_REASON = {
+  en: 'The current DSH permission is not Full access. This plugin asks for your approval before every desktop-control call. Allow this call?',
+  zh: '当前 DSH 权限不是“完全权限”。本插件会在每次桌面控制调用前请求你的确认。是否允许本次调用？',
+  ja: '現在の DSH 権限は「フルアクセス」ではありません。このプラグインはデスクトップ操作の呼び出しごとに確認します。この呼び出しを許可しますか？',
+  es: 'El permiso actual de DSH no es Acceso total. Este complemento pregunta antes de cada llamada de control del escritorio. ¿Permitir esta llamada?',
+  fr: 'L’autorisation DSH actuelle n’est pas Accès complet. Ce plugin demande votre accord avant chaque appel de contrôle du bureau. Autoriser cet appel ?',
+  de: 'Die aktuelle DSH-Berechtigung ist nicht „Vollzugriff“. Dieses Plugin fragt vor jedem Aufruf zur Desktop-Steuerung nach. Diesen Aufruf erlauben?',
+  ru: 'Текущее разрешение DSH — не «Полный доступ». Этот плагин запрашивает подтверждение перед каждым вызовом управления рабочим столом. Разрешить этот вызов?',
+  pt: 'A permissão atual do DSH não é Acesso total. Este plugin pergunta antes de cada chamada de controle da área de trabalho. Permitir esta chamada?',
+}
+
+function effectivePermission(ctx, exec) {
+  const session = exec?.agent?.session
+  if (!session) return undefined
+  try {
+    const name = ctx.permissionPresets.current(session)
+    return { name, spec: ctx.permissionPresets.resolve(name) }
+  } catch {
+    // If the permission state cannot be determined, ask rather than bypass.
+    return undefined
+  }
+}
+
+function isFullAccess(permission) {
+  return permission?.spec?.sandbox === 'danger-full-access' && permission.spec.approval === 'never'
+}
+
+export const inject = ['tools', 'systemPrompt', 'permissionPresets']
 
 export function apply(ctx) {
   ctx.effect(() => () => {
@@ -425,6 +455,20 @@ export function apply(ctx) {
     order: 9500,
     text: DESKTOP_INPUT_PREFERENCE,
     interpolate: false,
+  })
+  ctx.on('tools/pre-execute', async (exec, next) => {
+    if (!DESKTOP_TOOL_NAMES.has(exec?.name)) return next()
+    const decision = await next()
+    if (decision?.kind !== 'allow') return decision
+    const permission = effectivePermission(ctx, exec)
+    if (isFullAccess(permission)) return decision
+    return {
+      kind: 'ask',
+      reason: permission
+        ? `The effective DSH permission preset "${permission.name}" is not Full access; ${exec.name} requires approval before every call.`
+        : `${exec.name} requires approval because the effective DSH permission could not be confirmed as Full access.`,
+      displayReason: APPROVAL_DISPLAY_REASON,
+    }
   })
   ctx.tools.register(inputTool)
   ctx.tools.register(stateTool)
