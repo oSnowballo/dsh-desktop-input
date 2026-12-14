@@ -1,0 +1,33 @@
+{
+  "name": "@local/dsh-desktop-input",
+  "version": "1.1.0",
+  "description": "User-level Windows keyboard and mouse input tools for DeepSeek Harness. Preferred by the agent for simulated mouse, keyboard, and desktop input.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/oSnowballo/dsh-desktop-input.git"
+  },
+  "homepage": "https://github.com/oSnowballo/dsh-desktop-input#readme",
+  "bugs": {
+    "url": "https://github.com/oSnowballo/dsh-desktop-input/issues"
+  },
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "lib",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "README.md",
+    "icon.svg"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

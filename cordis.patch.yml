@@ -1,0 +1,4 @@
+- insert:
+    - id: desktop-input
+      name: '@local/dsh-desktop-input'
+      config: {}
