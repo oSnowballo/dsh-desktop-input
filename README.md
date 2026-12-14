@@ -1,9 +1,10 @@
 # DSH 桌面输入（DSH Desktop Input）
 
-一个为 DeepSeek Harness 提供真实 Windows 键盘和鼠标输入能力的插件包，向 AI 暴露两个工具：
+一个为 DeepSeek Harness 提供真实 Windows 键盘、鼠标输入和桌面截图能力的插件包，向 AI 暴露三个工具：
 
 - `desktop_input` —— 通过 Win32 `SendInput` API 按顺序发送键盘/鼠标操作。
-- `desktop_state` —— 读取光标位置、虚拟桌面范围以及前台窗口信息（标题、进程、窗口/客户区矩形），不改变任何状态。
+- `desktop_state` —— 读取光标位置、虚拟桌面范围、系统 DPI 以及前台窗口信息（标题、进程、窗口/客户区矩形），不改变任何状态。
+- `desktop_screenshot` —— 在 DPI 感知（per-monitor DPI awareness）进程中截取完整虚拟桌面并保存为 PNG，返回路径、图像物理分辨率、物理屏幕范围、系统 DPI、光标和前台窗口信息。
 
 ## 运行要求
 
@@ -30,7 +31,7 @@ npm pack
 然后在 DSH 会话中把压缩包安装到当前 profile（文件名中的版本号就是构建出的版本）：
 
 ```text
-plugin_manager install_bundle target: "C:/path/to/dsh-desktop-input/local-dsh-desktop-input-1.2.0.tgz"
+plugin_manager install_bundle target: "C:/path/to/dsh-desktop-input/local-dsh-desktop-input-1.3.0.tgz"
 ```
 
 安装压缩包后，profile 会保存一份自己的包副本，而不是通过链接引用工作目录。如果安装结果要求重启，请重启 DSH，然后确认工具已注册并启用：
@@ -42,9 +43,9 @@ cordis_inspect_query platform: "host" provider: "Tool" method: "listTools"
 
 ## AI 优先使用
 
-插件注册了一个名为 `desktop-input:preference` 的系统提示段，并将工具描述标记为优先。当用户要求模拟或执行 Windows 鼠标、键盘或桌面操作时，AI 会被要求先使用 `desktop_state` 和 `desktop_input`；只要这两个工具能完成，就不要通过其他工具合成系统级鼠标或键盘事件。非输入任务、浏览器 DOM 操作或用户明确指定其他方式时，仍可使用其他工具。
+插件注册了一个名为 `desktop-input:preference` 的系统提示段，并将工具描述标记为优先。当用户要求模拟或执行 Windows 鼠标、键盘或桌面操作，或者需要在操作前查看桌面时，AI 会被要求先使用 `desktop_state`、`desktop_input` 和 `desktop_screenshot`；只要这些工具能完成，就不要通过其他工具合成系统级鼠标或键盘事件。需要截图时使用内置的 `desktop_screenshot`，不要使用临时 PowerShell/WinForms 截图脚本，后者在缩放显示器上可能只截到左上角一块。非输入任务、浏览器 DOM 操作或用户明确指定其他方式时，仍可使用其他工具。
 
-该偏好还会提醒 AI 遵守 DSH 的权限设置，不能为了绕过逐次确认而改用其他工具合成输入。
+该偏好还会提醒 AI 遵守 DSH 的权限设置，不能为了绕过逐次确认而改用其他工具合成输入或截取屏幕。
 
 该偏好会在加载此插件的每个会话中生效，无需在会话中额外提示。
 
@@ -55,19 +56,20 @@ cordis_inspect_query platform: "host" provider: "Tool" method: "listTools"
 | DSH 当前权限 | 本插件的行为 |
 | --- | --- |
 | 完全权限（Full access） | 不额外询问，直接执行。DSH 自身的其他安全限制仍然有效。 |
-| 仅可查看、工作区内修改、自动审查或自定义等非完全权限 | 每次调用 `desktop_input` 或 `desktop_state` 前，都通过 DSH 的审批机制请求确认；即使连续调用、动作内容相同，也要逐次确认。 |
+| 仅可查看、工作区内修改、自动审查或自定义等非完全权限 | 每次调用 `desktop_input`、`desktop_state` 或 `desktop_screenshot` 前，都通过 DSH 的审批机制请求确认；即使连续调用、动作内容相同，也要逐次确认。 |
 
 确认由 DSH 的审批流程处理，不是弹窗之外的旁路：拒绝、取消或无法审批时，本次调用不会执行；每次允许只对当前这一次调用有效。如果 DSH 启用了自动审查，是否还需要你手动确认由该流程决定。如果当前权限状态无法确定（例如自定义预设无法匹配或没有会话上下文），插件会按“非完全权限”处理，请求确认。
 
-这意味着只要左下角不是“完全权限”，AI 每执行一次桌面控制都需要先经过 DSH 的审批。要停止逐次确认，请把 DSH 权限切换为“完全权限”；要恢复确认，切回其他权限即可。本插件不会修改、提升或绕过 DSH 的权限设置。
+这意味着只要左下角不是“完全权限”，AI 每执行一次桌面控制或桌面截图都需要先经过 DSH 的审批。要停止逐次确认，请把 DSH 权限切换为“完全权限”；要恢复确认，切回其他权限即可。本插件不会修改、提升或绕过 DSH 的权限设置。
 
 ## 使用
 
 典型流程：
 
-1. 先调用 `desktop_state` 查看当前活动窗口及其客户区矩形。
-2. 点击目标窗口内部使其获得焦点，或使用快捷键。
-3. 按顺序通过 `desktop_input` 执行动作。
+1. 先调用 `desktop_state` 查看当前活动窗口、DPI 信息和屏幕范围。
+2. 需要根据屏幕内容定位时，调用 `desktop_screenshot`，打开返回的 PNG 并结合 `image`/`screen`/`dpi` 计算物理坐标。
+3. 点击目标窗口内部使其获得焦点，或使用快捷键。
+4. 按顺序通过 `desktop_input` 执行动作。
 
 示例步骤：
 
@@ -82,7 +84,26 @@ cordis_inspect_query platform: "host" provider: "Tool" method: "listTools"
 
 ### 坐标
 
-坐标为 Windows 虚拟桌面上的物理像素，`(0, 0)` 位于主屏幕左上角。`desktop_state` 返回 `screen.x/y/width/height`，前台窗口的 `window` 和 `client` 矩形使用相同坐标系。辅助程序在注入输入前会启用 per-monitor DPI awareness（按显示器 DPI 感知），因此在混合 DPI 的显示器上，缩放不会导致坐标偏移。
+坐标为 Windows 虚拟桌面上的物理像素，`(0, 0)` 位于主屏幕左上角。`desktop_state` 返回 `screen.x/y/width/height`，前台窗口的 `window` 和 `client` 矩形使用相同坐标系。辅助程序在注入输入前会启用 per-monitor DPI awareness（按显示器 DPI 感知），因此在混合 DPI 的显示器上，缩放不会导致坐标偏移。`desktop_state` 和 `desktop_screenshot` 都返回 `dpi.system`（系统 DPI，未缩放为 96）与 `dpi.scale`（`system / 96`）；例如 125% 缩放时是 `system: 120, scale: 1.25`。
+
+### 截图与坐标（1.3.0）
+
+`desktop_screenshot` 截取完整虚拟桌面（不是单个窗口），保存到系统临时目录，并返回：
+
+- `path`：PNG 文件的绝对路径；用 DSH 的图像读取工具打开。
+- `image.width` / `image.height`：图像的实际像素尺寸（完整虚拟桌面的物理分辨率）。
+- `screen`：虚拟桌面的物理范围；图像像素 `(0, 0)` 对应 `(screen.x, screen.y)`。
+- `dpi.system` / `dpi.scale`：系统 DPI 与缩放比例（例如 120 / 1.25）。
+- `cursor`、`foreground`：截图时刻的光标位置和前台窗口信息。
+
+点击坐标换算：
+
+- 如果图像查看器按 100% 显示：`点击X = screen.x + 图像X`，`点击Y = screen.y + 图像Y`。
+- 如果查看器缩小显示（例如 1920×1200 显示为 1536×960）：先用 `image.width / 显示宽度` 缩放，再映射到屏幕坐标。
+- 如果看到的是裁剪后的局部图，不要直接按比例换算；请使用 `desktop_screenshot` 返回的完整 PNG。
+- PNG 不包含硬件光标；需要光标位置请读取 `desktop_state.cursor`。
+
+1.3.0 之前的版本没有内置截图。用 DPI 不感知的外部 PowerShell/WinForms 脚本截 1920×1200、125% 缩放的屏幕时，可能只得到左上角 1536×960 的裁剪图；把这张裁剪图当成完整屏幕并乘以 1.25，会导致点击偏移。内置截图在启用 DPI 感知的辅助进程中执行，因此返回完整物理分辨率图像。
 
 ### 按键语法
 
@@ -133,7 +154,7 @@ cordis_inspect_query platform: "host" provider: "Tool" method: "listTools"
 
 ## 输出
 
-两个工具都返回一个 JSON 字符串。示例：
+三个工具都返回一个 JSON 字符串。示例：
 
 ```json
 {
@@ -150,7 +171,22 @@ cordis_inspect_query platform: "host" provider: "Tool" method: "listTools"
 }
 ```
 
-`desktop_state` 返回 `ok`、`cursor`、`screen` 和 `foreground`（含 `client`）。
+`desktop_state` 返回 `ok`、`cursor`、`screen`、`dpi` 和 `foreground`（含 `client`）。
+
+`desktop_screenshot` 返回 `ok`、`path`、`image`、`screen`、`dpi`、`cursor`、`foreground` 和 `note`，例如：
+
+```json
+{
+  "ok": true,
+  "path": "C:\\Users\\name\\AppData\\Local\\Temp\\dsh-desktop-20261214-202755-3eae9651.png",
+  "image": { "width": 1920, "height": 1200 },
+  "screen": { "x": 0, "y": 0, "width": 1920, "height": 1200 },
+  "dpi": { "system": 120, "scale": 1.25 },
+  "cursor": { "x": 1636, "y": 482 },
+  "foreground": { "title": "Microsoft Edge", "pid": 1234, "process": "msedge" },
+  "note": "The PNG is the complete virtual desktop in physical pixels. ..."
+}
+```
 
 ## 限制
 
@@ -159,16 +195,16 @@ cordis_inspect_query platform: "host" provider: "Tool" method: "listTools"
 - `type` 发送的是 Unicode 字符，因此只接受原始物理扫描码输入的部分游戏或应用可能忽略它；这类场景请使用 `key`/`key_down`/`key_up`。
 - 工具每次调用都会启动 Windows PowerShell（启动开销通常为几百毫秒），并编译 C# 辅助代码。它不适合需要精确实时时序的场景。
 - `drag` 拖过屏幕边缘时，如果目标窗口需要通过任务栏按钮激活，可能无法完成放置；请先移动到任务栏按钮上。
-- 没有内置截图或图像识别能力，请与其他视觉定位工具配合使用。
+- `desktop_screenshot` 返回完整虚拟桌面的 PNG 和元数据，但不提供按窗口裁剪、OCR 或图像识别；查看图像请使用 DSH 的图像读取工具，并注意物理坐标与查看器缩放比例。
 - 取消调用会终止 PowerShell 辅助进程。如果按键或鼠标按钮已经被按下，请调用 `release_all`、`key_up` 或 `mouse_up`。
-- 辅助程序仅支持 Windows。在其他平台上两个工具都会返回错误。
+- 辅助程序仅支持 Windows。在其他平台上三个工具都会返回错误。
 
 ## 文件
 
 | 文件 | 用途 |
 | --- | --- |
-| `index.js` | 工具定义、参数校验和 PowerShell 桥接 |
-| `lib/desktop.ps1` | SendInput 辅助程序与 C# P/Invoke 代码 |
+| `index.js` | 三个工具的定义、参数校验、权限确认和 PowerShell 桥接 |
+| `lib/desktop.ps1` | SendInput、状态读取、DPI 感知全屏截图辅助程序与 C# P/Invoke 代码 |
 | `cordis.patch.yml` | Host bundle 配置项 |
 | `package.json` | bundle 元数据与导出配置 |
 | `locale/en.json`、`locale/zh.json` | 工具和 bundle 的显示文本 |
@@ -181,7 +217,12 @@ cordis_inspect_query platform: "host" provider: "Tool" method: "listTools"
 ```powershell
 $request = '{"mode":"state"}'
 $request | powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .\lib\desktop.ps1 state
+
+$shotRequest = '{"mode":"screenshot"}'
+$shotRequest | powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .\lib\desktop.ps1 screenshot
 ```
+
+首次状态调用会编译 C# 辅助代码，因此可能比后续调用慢，这是正常现象。截图调用返回的 `path` 指向完整虚拟桌面的 PNG；检查 `image.width/height` 与 `screen` 是否符合当前物理分辨率。
 
 如需单独测试输入，打开记事本，调用 `desktop_state` 找到其客户区，然后用 `desktop_input` 点击并输入。验证时建议使用安全、可撤销的操作。
 

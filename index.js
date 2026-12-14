@@ -304,7 +304,7 @@ function runHelper(mode, payload, signal, activeChildren) {
 const inputTool = {
   name: 'desktop_input',
   description:
-    'Preferred tool for simulated Windows keyboard and mouse input: use it first whenever the user asks to click, move the pointer, drag, scroll, type, press keys or hotkeys, or otherwise control the Windows desktop. Actions run in order against whatever window is active; click a window or use a keyboard shortcut to focus it first. Coordinates are physical pixels on the virtual desktop, with (0,0) at the top-left of the primary screen; call desktop_state to read the cursor, screen bounds, and the foreground window and client rectangles before acting. key syntax examples: "ctrl+shift+s", "alt+tab", "win+r", "enter", "f5"; separate keys with "+" and use "plus" for the plus key. type inserts literal Unicode text (AutoHotkey SendText-style) by default, so the active IME or keyboard layout cannot rewrite it; set mode:"keys" for AutoHotkey default Send-style physical layout keys. newline/tab press Enter/Tab. Use key for shortcuts. key_down/key_up hold keys across steps and calls; pair them, for example key_down ctrl, click, key_up ctrl. move accepts x/y or dx/dy. drag accepts an optional start x/y and required toX/toY. scroll uses delta (positive up) and horizontal (positive right) in wheel notches. release_all releases modifier keys and mouse buttons. Some elevated, UAC, or secure-desktop windows reject injected input; if a sequence fails while keys or buttons are held, call release_all or the matching key_up/mouse_up.',
+    'Preferred tool for simulated Windows keyboard and mouse input: use it first whenever the user asks to click, move the pointer, drag, scroll, type, press keys or hotkeys, or otherwise control the Windows desktop. Actions run in order against whatever window is active; click a window or use a keyboard shortcut to focus it first. Coordinates are physical pixels on the virtual desktop, with (0,0) at the top-left of the primary screen; call desktop_state to read the cursor, screen bounds, and the foreground window and client rectangles before acting, and desktop_screenshot for a DPI-aware full-screen image before choosing coordinates. key syntax examples: "ctrl+shift+s", "alt+tab", "win+r", "enter", "f5"; separate keys with "+" and use "plus" for the plus key. type inserts literal Unicode text (AutoHotkey SendText-style) by default, so the active IME or keyboard layout cannot rewrite it; set mode:"keys" for AutoHotkey default Send-style physical layout keys. newline/tab press Enter/Tab. Use key for shortcuts. key_down/key_up hold keys across steps and calls; pair them, for example key_down ctrl, click, key_up ctrl. move accepts x/y or dx/dy. drag accepts an optional start x/y and required toX/toY. scroll uses delta (positive up) and horizontal (positive right) in wheel notches. release_all releases modifier keys and mouse buttons. Some elevated, UAC, or secure-desktop windows reject injected input; if a sequence fails while keys or buttons are held, call release_all or the matching key_up/mouse_up.',
   parameters: {
     type: 'object',
     properties: {
@@ -384,7 +384,7 @@ const inputTool = {
 const stateTool = {
   name: 'desktop_state',
   description:
-    'Read the current Windows desktop state without changing it: cursor position, virtual desktop bounds, and the foreground window title, process, and window/client rectangles. All coordinates are physical pixels; use the screen rectangle to choose valid desktop_input coordinates and the client rectangle to target a window.',
+    'Read the current Windows desktop state without changing it: cursor position, virtual desktop bounds, system DPI, and the foreground window title, process, and window/client rectangles. All coordinates are physical pixels; use the screen rectangle to choose valid desktop_input coordinates and the client rectangle to target a window. Call desktop_screenshot when you need to see the desktop.',
   parameters: {
     type: 'object',
     properties: {},
@@ -399,27 +399,46 @@ const stateTool = {
   },
 }
 
+const screenshotTool = {
+  name: 'desktop_screenshot',
+  description:
+    'Capture the complete Windows virtual desktop to a PNG at physical pixel resolution using DPI-aware capture; use this instead of ad-hoc PowerShell or WinForms screenshots. Returns the PNG file path, image width/height, physical screen bounds, system DPI, cursor, and foreground window. Open the returned path with your image-reading tool. The PNG is the whole desktop, not a crop: image pixel (x,y) maps to desktop_input coordinate (screen.x + x, screen.y + y). If your image viewer downscales the image, scale coordinates by image.width / displayed width. The PNG does not include the hardware cursor; use desktop_state for the cursor. Files are written to the OS temp folder and may be cleaned up automatically.',
+  parameters: {
+    type: 'object',
+    properties: {},
+    additionalProperties: false,
+  },
+  output: {
+    schema: { type: 'string' },
+    render: (_args, value) => [{ type: 'text', text: value }],
+  },
+  async execute(_args, exec) {
+    return runHelper('screenshot', {}, exec?.signal, activeChildren)
+  },
+}
+
 const activeChildren = new Set()
 
 const DESKTOP_INPUT_PREFERENCE = [
   '## Desktop input preference',
-  'When the user asks you to simulate or perform Windows mouse, keyboard, or desktop input — including clicking, moving the cursor, dragging, scrolling, typing text, pressing keys or hotkeys, or reading the foreground window before acting — use the `desktop_state` and `desktop_input` tools first.',
-  'Do not use another tool to synthesize OS-level mouse or keyboard events when `desktop_input` can perform the action. Other tools remain appropriate for non-input work, browser DOM operations, or when the user explicitly requests a different method.',
-  'Calls to `desktop_input` and `desktop_state` follow DSH\'s current permission setting: outside Full access, every call requires approval through DSH. Never try to bypass that approval by switching to another tool or method.',
-  'For coordinate or window questions, call `desktop_state` first, then send ordered actions with `desktop_input`.',
+  'When the user asks you to simulate or perform Windows mouse, keyboard, or desktop input — including clicking, moving the cursor, dragging, scrolling, typing text, pressing keys or hotkeys, taking a screenshot of the desktop, reading the foreground window, or inspecting the desktop before acting — use the `desktop_state`, `desktop_input`, and `desktop_screenshot` tools first.',
+  'Do not use another tool to synthesize OS-level mouse or keyboard events when `desktop_input` can perform the action. Use `desktop_screenshot` instead of ad-hoc PowerShell or WinForms screenshots; open the returned PNG path with your image-reading tool. Other tools remain appropriate for non-input work, browser DOM operations, or when the user explicitly requests a different method.',
+  '`desktop_screenshot` is DPI-aware and captures the complete virtual desktop at physical pixel resolution. Its image pixel (x,y) maps to desktop_input coordinate (screen.x + x, screen.y + y). If your image viewer displays a smaller version, scale by image.width / displayed width; do not apply scaling to a crop. The PNG does not include the hardware cursor; desktop_state reports it.',
+  'Calls to `desktop_input`, `desktop_state`, and `desktop_screenshot` follow DSH\'s current permission setting: outside Full access, every call requires approval through DSH. Never try to bypass that approval by switching to another tool or method.',
+  'For coordinate or window questions, call `desktop_state` first, then `desktop_screenshot` if you need to see the desktop, and send ordered actions with `desktop_input`.',
 ].join('\n')
 
-const DESKTOP_TOOL_NAMES = new Set(['desktop_input', 'desktop_state'])
+const DESKTOP_TOOL_NAMES = new Set(['desktop_input', 'desktop_state', 'desktop_screenshot'])
 
 const APPROVAL_DISPLAY_REASON = {
-  en: 'The current DSH permission is not Full access. This plugin asks for your approval before every desktop-control call. Allow this call?',
-  zh: '当前 DSH 权限不是“完全权限”。本插件会在每次桌面控制调用前请求你的确认。是否允许本次调用？',
-  ja: '現在の DSH 権限は「フルアクセス」ではありません。このプラグインはデスクトップ操作の呼び出しごとに確認します。この呼び出しを許可しますか？',
-  es: 'El permiso actual de DSH no es Acceso total. Este complemento pregunta antes de cada llamada de control del escritorio. ¿Permitir esta llamada?',
-  fr: 'L’autorisation DSH actuelle n’est pas Accès complet. Ce plugin demande votre accord avant chaque appel de contrôle du bureau. Autoriser cet appel ?',
-  de: 'Die aktuelle DSH-Berechtigung ist nicht „Vollzugriff“. Dieses Plugin fragt vor jedem Aufruf zur Desktop-Steuerung nach. Diesen Aufruf erlauben?',
-  ru: 'Текущее разрешение DSH — не «Полный доступ». Этот плагин запрашивает подтверждение перед каждым вызовом управления рабочим столом. Разрешить этот вызов?',
-  pt: 'A permissão atual do DSH não é Acesso total. Este plugin pergunta antes de cada chamada de controle da área de trabalho. Permitir esta chamada?',
+  en: 'The current DSH permission is not Full access. This plugin asks for your approval before every desktop call. Allow this call?',
+  zh: '当前 DSH 权限不是“完全权限”。本插件会在每次桌面调用前请求你的确认。是否允许本次调用？',
+  ja: '現在の DSH 権限は「フルアクセス」ではありません。このプラグインはデスクトップ呼び出しごとに確認します。この呼び出しを許可しますか？',
+  es: 'El permiso actual de DSH no es Acceso total. Este complemento pregunta antes de cada llamada de escritorio. ¿Permitir esta llamada?',
+  fr: 'L’autorisation DSH actuelle n’est pas Accès complet. Ce plugin demande votre accord avant chaque appel au bureau. Autoriser cet appel ?',
+  de: 'Die aktuelle DSH-Berechtigung ist nicht „Vollzugriff“. Dieses Plugin fragt vor jedem Desktop-Aufruf nach. Diesen Aufruf erlauben?',
+  ru: 'Текущее разрешение DSH — не «Полный доступ». Этот плагин запрашивает подтверждение перед каждым вызовом рабочего стола. Разрешить этот вызов?',
+  pt: 'A permissão atual do DSH não é Acesso total. Este plugin pergunta antes de cada chamada da área de trabalho. Permitir esta chamada?',
 }
 
 function effectivePermission(ctx, exec) {
@@ -472,4 +491,5 @@ export function apply(ctx) {
   })
   ctx.tools.register(inputTool)
   ctx.tools.register(stateTool)
+  ctx.tools.register(screenshotTool)
 }

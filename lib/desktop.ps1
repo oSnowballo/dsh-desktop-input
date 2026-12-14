@@ -129,6 +129,7 @@ public static class DshDesktopInput
         public int ClientY;
         public int ClientWidth;
         public int ClientHeight;
+        public uint SystemDpi;
     }
 
     private static readonly Dictionary<string, KeyDef> KeyMap = BuildKeyMap();
@@ -172,8 +173,28 @@ public static class DshDesktopInput
     [DllImport("user32.dll")]
     private static extern bool SetProcessDPIAware();
 
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForSystem();
+
     [DllImport("winmm.dll")]
     private static extern uint timeBeginPeriod(uint uPeriod);
+
+    private static uint GetSystemDpi()
+    {
+        try
+        {
+            uint dpi = GetDpiForSystem();
+            if (dpi >= 48 && dpi <= 768)
+            {
+                return dpi;
+            }
+        }
+        catch
+        {
+            // Older Windows versions without GetDpiForSystem fall back to 96.
+        }
+        return 96;
+    }
 
     private static Dictionary<string, KeyDef> BuildKeyMap()
     {
@@ -935,6 +956,7 @@ public static class DshDesktopInput
     public static DesktopState GetState()
     {
         DesktopState state = new DesktopState();
+        state.SystemDpi = GetSystemDpi();
         POINT point;
         if (GetCursorPos(out point))
         {
@@ -1015,6 +1037,15 @@ function Get-ProcessNameForPid {
   }
 }
 
+function Build-DpiObject {
+  param([DshDesktopInput+DesktopState]$State)
+  $dpi = if ($State.SystemDpi -gt 0) { [int]$State.SystemDpi } else { 96 }
+  return [ordered]@{
+    system = $dpi
+    scale = [math]::Round($dpi / 96.0, 3)
+  }
+}
+
 function Build-StateObject {
   param([DshDesktopInput+DesktopState]$State, [switch]$Detailed)
   $cursor = [ordered]@{
@@ -1027,6 +1058,7 @@ function Build-StateObject {
     width = $State.ScreenWidth
     height = $State.ScreenHeight
   }
+  $dpi = Build-DpiObject -State $State
   $foreground = [ordered]@{
     title = $State.ForegroundTitle
     pid = $State.ForegroundPid
@@ -1057,6 +1089,7 @@ function Build-StateObject {
   return [ordered]@{
     cursor = $cursor
     screen = $screen
+    dpi = $dpi
     foreground = $foreground
   }
 }
@@ -1086,6 +1119,44 @@ try {
     $result = [ordered]@{ ok = $true }
     $body = Build-StateObject -State $stateBefore -Detailed
     foreach ($key in $body.Keys) { $result[$key] = $body[$key] }
+    $json = $result | ConvertTo-Json -Depth 8 -Compress
+    [Console]::Out.WriteLine($json)
+    exit 0
+  }
+
+  if ($requestedMode -eq 'screenshot') {
+    Add-Type -AssemblyName System.Drawing
+    $width = [int]$stateBefore.ScreenWidth
+    $height = [int]$stateBefore.ScreenHeight
+    $timestamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+    $suffix = [guid]::NewGuid().ToString('N').Substring(0, 8)
+    $targetPath = [System.IO.Path]::Combine([System.IO.Path]::GetTempPath(), "dsh-desktop-$timestamp-$suffix.png")
+    $bitmap = $null
+    $graphics = $null
+    try {
+      $bitmap = New-Object System.Drawing.Bitmap -ArgumentList $width, $height
+      $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+      $graphics.CopyFromScreen($stateBefore.ScreenX, $stateBefore.ScreenY, 0, 0, $bitmap.Size, [System.Drawing.CopyPixelOperation]::SourceCopy)
+      $bitmap.Save($targetPath, [System.Drawing.Imaging.ImageFormat]::Png)
+    }
+    finally {
+      if ($null -ne $graphics) { $graphics.Dispose() }
+      if ($null -ne $bitmap) { $bitmap.Dispose() }
+    }
+    $body = Build-StateObject -State $stateBefore -Detailed
+    $result = [ordered]@{
+      ok = $true
+      path = $targetPath
+      image = [ordered]@{
+        width = $width
+        height = $height
+      }
+      screen = $body.screen
+      dpi = $body.dpi
+      cursor = $body.cursor
+      foreground = $body.foreground
+      note = 'The PNG is the complete virtual desktop in physical pixels. Image pixel (x,y) maps to desktop coordinate (screen.x + x, screen.y + y). If your viewer downscales the image, scale by image.width / displayed width.'
+    }
     $json = $result | ConvertTo-Json -Depth 8 -Compress
     [Console]::Out.WriteLine($json)
     exit 0
