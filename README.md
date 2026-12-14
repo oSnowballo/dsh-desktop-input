@@ -172,4 +172,4 @@ $request | powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy By
 
 ## 许可证
 
-本项目采用 MIT 许可证，详见 [LICENSE](LICENSE)。
+本项目采用 CC0 1.0 Universal（公有领域贡献）协议，详见 [LICENSE](LICENSE) 或 [知识共享官方页面](https://creativecommons.org/publicdomain/zero/1.0/)。
